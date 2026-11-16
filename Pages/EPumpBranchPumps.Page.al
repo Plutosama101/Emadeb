@@ -75,7 +75,7 @@ page 52144 "E-Pump Branch Pumps"
             action(ProductMappings)
             {
                 Caption = 'Product Mappings';
-                Image = ItemCrossReference;
+                Image = Item;
                 RunObject = page "E-Pump Product Mappings";
             }
         }
