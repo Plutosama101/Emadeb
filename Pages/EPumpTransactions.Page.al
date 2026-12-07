@@ -86,6 +86,7 @@ page 52133 "E-Pump Transactions"
                     Options: Page "E-Pump Fetch Options";
                     Fetch: Codeunit "E-Pump Fetch";
                 begin
+                    Options.Show('Branch,Start Date,End Date');
                     if Options.RunModal() <> Action::OK then
                         exit;
                     Message('%1 rows fetched.', Fetch.BranchTransactions(Options.BranchId(), Options.StartDate(), Options.EndDate()));
@@ -101,6 +102,7 @@ page 52133 "E-Pump Transactions"
                     Options: Page "E-Pump Fetch Options";
                     Fetch: Codeunit "E-Pump Fetch";
                 begin
+                    Options.Show('Company,Start Date');
                     if Options.RunModal() <> Action::OK then
                         exit;
                     Message('%1 rows fetched.', Fetch.CompanyTransactions(Options.CompanyId(), Options.StartDate()));

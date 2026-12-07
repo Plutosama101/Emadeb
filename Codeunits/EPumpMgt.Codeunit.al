@@ -81,27 +81,76 @@ codeunit 52102 "E-Pump Mgt"
         exit(ResponseBody);
     end;
 
-    // Most E-Pump endpoints send back a list: [ {...}, {...} ].
-    // When there is nothing to send, some send { "message": "No ... yet" } instead,
-    // so we show that message and return an empty list.
+    // Gives back a list of rows, whatever shape E-Pump answers with:
+    //   [ {...}, {...} ]          -> the list as it is
+    //   { "message": "No ..." }   -> shows the message, empty list
+    //   { ... }                   -> a list with that one row
+    // (Swagger is not always right about the shape - login was a list in Swagger but an object for real.)
     procedure GetArray(Path: Text) Rows: JsonArray
     var
-        Answer: JsonObject;
-        ResponseBody: Text;
+        Answer: JsonToken;
     begin
-        ResponseBody := CallApi(Path);
-        if Rows.ReadFrom(ResponseBody) then
-            exit(Rows);
+        if not Answer.ReadFrom(CallApi(Path)) then
+            exit; // not JSON at all, so nothing to save
 
-        if Answer.ReadFrom(ResponseBody) then
-            if GetText(Answer, 'message') <> '' then
-                Message('%1', GetText(Answer, 'message'));
+        if Answer.IsArray() then
+            exit(Answer.AsArray());
+
+        if Answer.IsObject() then
+            if IsOnlyAMessage(Answer.AsObject()) then
+                Message('%1', GetText(Answer.AsObject(), 'message'))
+            else
+                Rows.Add(Answer);
     end;
 
-    // Same as GetArray, for endpoints that send back one object: { ... }
-    procedure GetObject(Path: Text) Answer: JsonObject
+    // Gives back one object, whatever shape E-Pump answers with:
+    //   { ... }        -> that object
+    //   [ { ... } ]    -> the first object in the list
+    procedure GetObject(Path: Text) Result: JsonObject
+    var
+        Answer: JsonToken;
+        FirstRow: JsonToken;
     begin
-        Answer.ReadFrom(CallApi(Path));
+        if not Answer.ReadFrom(CallApi(Path)) then
+            exit;
+
+        if Answer.IsArray() then
+            if Answer.AsArray().Get(0, FirstRow) then
+                Answer := FirstRow;
+
+        if Answer.IsObject() then
+            Result := Answer.AsObject();
+    end;
+
+    // For endpoints that send back a list inside an object, e.g. Salesv2: { "totalVolumeSold": 10, "transactions": [ ... ] }
+    procedure GetArrayIn(Path: Text; FieldName: Text) Rows: JsonArray
+    var
+        Answer: JsonObject;
+        List: JsonToken;
+    begin
+        Answer := GetObject(Path);
+        if Answer.Get(FieldName, List) then
+            if List.IsArray() then
+                Rows := List.AsArray();
+    end;
+
+    // For endpoints that send back one number inside an object, e.g. { "offline": 11 }
+    procedure GetNumber(Path: Text; FieldName: Text) Result: Integer
+    var
+        ResponseBody: Text;
+        Answer: JsonObject;
+    begin
+        ResponseBody := CallApi(Path);
+        if Answer.ReadFrom(ResponseBody) then
+            if Answer.Contains(FieldName) then
+                exit(GetInteger(Answer, FieldName));
+        if not Evaluate(Result, ResponseBody) then // a plain number, e.g. 11
+            Error('E-Pump was expected to send a number for %1 but sent: %2', Path, ResponseBody);
+    end;
+
+    local procedure IsOnlyAMessage(Answer: JsonObject): Boolean
+    begin
+        exit(Answer.Contains('message') and (Answer.Keys().Count() = 1));
     end;
 
     // Builds '?startDate=2026-11-01&endDate=2026-11-10'

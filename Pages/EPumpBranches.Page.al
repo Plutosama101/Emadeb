@@ -52,18 +52,6 @@ page 52131 "E-Pump Branches"
                 RunObject = page "E-Pump Branch Pumps";
                 RunPageLink = "Branch Id" = field("Branch Id");
             }
-            action(FetchMyBranches)
-            {
-                Caption = 'Fetch My Branches';
-                Image = Refresh;
-
-                trigger OnAction()
-                var
-                    Fetch: Codeunit "E-Pump Fetch";
-                begin
-                    Message('%1 rows fetched.', Fetch.MyBranches());
-                end;
-            }
             action(FetchCompanyBranches)
             {
                 Caption = 'Fetch Company Branches';
@@ -74,6 +62,7 @@ page 52131 "E-Pump Branches"
                     Options: Page "E-Pump Fetch Options";
                     Fetch: Codeunit "E-Pump Fetch";
                 begin
+                    Options.Show('Company,State');
                     if Options.RunModal() <> Action::OK then
                         exit;
                     Message('%1 rows fetched.', Fetch.CompanyBranches(Options.CompanyId(), Options.State()));
@@ -89,6 +78,7 @@ page 52131 "E-Pump Branches"
                     Options: Page "E-Pump Fetch Options";
                     Fetch: Codeunit "E-Pump Fetch";
                 begin
+                    Options.Show('Company');
                     if Options.RunModal() <> Action::OK then
                         exit;
                     Message('%1 rows fetched.', Fetch.ComprehensiveBranches(Options.CompanyId()));

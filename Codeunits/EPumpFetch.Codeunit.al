@@ -45,11 +45,6 @@ codeunit 52103 "E-Pump Fetch"
 
     // ================= Branches =================
 
-    procedure MyBranches(): Integer
-    begin
-        exit(SaveBranches(EPumpMgt.GetArray('/Company/MyBranches')));
-    end;
-
     procedure CompanyBranches(CompanyId: Text; State: Text): Integer
     begin
         if State = '' then
@@ -158,7 +153,7 @@ codeunit 52103 "E-Pump Fetch"
             until Branch.Next() = 0;
     end;
 
-    // ================= Pump sales (all of these send back the same kind of row) =================
+    // ================= Pump sales (one row per pump per reading, with an id) =================
 
     procedure BranchSales(BranchId: Text; StartDate: Date; EndDate: Date): Integer
     begin
@@ -167,52 +162,13 @@ codeunit 52103 "E-Pump Fetch"
 
     procedure BranchSalesV2(BranchId: Text; StartDate: Date; EndDate: Date): Integer
     begin
-        exit(SavePumpSales(EPumpMgt.GetArray('/Branch/Salesv2/' + BranchId + EPumpMgt.DateRange(StartDate, EndDate)), BranchId));
-    end;
-
-    procedure DaySale(BranchId: Text; StartDate: Date; EndDate: Date): Integer
-    begin
-        exit(SavePumpSales(EPumpMgt.GetArray('/Branch/DaySale/' + BranchId + EPumpMgt.DateRange(StartDate, EndDate)), BranchId));
+        // Answers { "totalVolumeSold": ..., "transactions": [ ...pump sales... ] }
+        exit(SavePumpSales(EPumpMgt.GetArrayIn('/Branch/Salesv2/' + BranchId + EPumpMgt.DateRange(StartDate, EndDate), 'transactions'), BranchId));
     end;
 
     procedure CompanySales(CompanyId: Text; StartDate: Date; EndDate: Date): Integer
     begin
         exit(SavePumpSales(EPumpMgt.GetArray('/Company/BranchSales/' + CompanyId + EPumpMgt.DateRange(StartDate, EndDate)), ''));
-    end;
-
-    procedure CompanySalesSummary(CompanyId: Text; StartDate: Date; EndDate: Date): Integer
-    begin
-        exit(SavePumpSales(EPumpMgt.GetArray('/Company/BranchSales/Summary/' + CompanyId + EPumpMgt.DateRange(StartDate, EndDate)), ''));
-    end;
-
-    procedure CompanyBranchSales(CompanyId: Text; StartDate: Date; EndDate: Date): Integer
-    begin
-        // This endpoint takes the dates in the path, not after a '?'
-        exit(SavePumpSales(EPumpMgt.GetArray('/Company/CompanyBranchSales/' + CompanyId + '/' + Format(StartDate, 0, 9) + '/' + Format(EndDate, 0, 9)), ''));
-    end;
-
-    procedure PriceChanges(CompanyId: Text; BranchId: Text; State: Text; StartDate: Date; EndDate: Date): Integer
-    var
-        Path: Text;
-    begin
-        Path := '/Company/BranchPriceChange/' + CompanyId + EPumpMgt.DateRange(StartDate, EndDate);
-        if BranchId <> '' then
-            Path += '&branchId=' + BranchId;
-        if State <> '' then
-            Path += '&state=' + Encode(State);
-        exit(SavePumpSales(EPumpMgt.GetArray(Path), BranchId));
-    end;
-
-    procedure ProductPrices(CompanyId: Text; BranchId: Text; State: Text): Integer
-    var
-        Path: Text;
-    begin
-        Path := '/Company/BranchProductPrice/' + CompanyId + '?';
-        if BranchId <> '' then
-            Path += '&branchId=' + BranchId;
-        if State <> '' then
-            Path += '&state=' + Encode(State);
-        exit(SavePumpSales(EPumpMgt.GetArray(Path), BranchId));
     end;
 
     local procedure SavePumpSales(Rows: JsonArray; AskedBranchId: Text): Integer
@@ -253,7 +209,7 @@ codeunit 52103 "E-Pump Fetch"
 
     // E-Pump sometimes sends a sale without its branch id. Then we use:
     //   1. the branch we asked for (when fetching for one branch), or
-    //   2. the branch on the E-Pump Branches page with the same name.
+    //   2. the branch on the E-Pump Branches page with the same name (company transactions never send the branch id).
     local procedure BranchIdOf(R: JsonObject; AskedBranchId: Text): Text
     var
         Branch: Record "E-Pump Branch";
@@ -262,10 +218,182 @@ codeunit 52103 "E-Pump Fetch"
             exit(EPumpMgt.GetText(R, 'branchId'));
         if AskedBranchId <> '' then
             exit(AskedBranchId);
+        // Only when exactly one branch has that name: some branches share a name, and guessing could invoice the wrong one
         Branch.SetRange(Name, EPumpMgt.GetText(R, 'branchName'));
-        if Branch.FindFirst() then
+        if Branch.Count() = 1 then begin
+            Branch.FindFirst();
             exit(Branch."Branch Id");
+        end;
         exit('');
+    end;
+
+    // ================= Daily product sales (totals per product per day, no id) =================
+    // Three endpoints give totals instead of single sales. Each fetch replaces the rows from the same source.
+
+    procedure DaySale(BranchId: Text; StartDate: Date; EndDate: Date): Integer
+    var
+        Daily: Record "E-Pump Daily Product Sale";
+        Rows: JsonArray;
+        Row: JsonToken;
+        R: JsonObject;
+    begin
+        // Answers [ { "product", "volume", "amount", "price", "date", "tankName" } ]
+        Rows := EPumpMgt.GetArray('/Branch/DaySale/' + BranchId + EPumpMgt.DateRange(StartDate, EndDate));
+        ClearSource('Day Sales');
+        foreach Row in Rows do begin
+            R := Row.AsObject();
+            NewDailyRow(Daily, 'Day Sales');
+            Daily."Branch Id" := BranchId;
+            Daily."Product Name" := EPumpMgt.GetText(R, 'product');
+            Daily.Date := EPumpMgt.GetDateTime(R, 'date');
+            Daily.Price := EPumpMgt.GetDecimal(R, 'price');
+            Daily."Volume Sold" := EPumpMgt.GetDecimal(R, 'volume');
+            Daily."Amount Sold" := EPumpMgt.GetDecimal(R, 'amount');
+            Daily."Tank Name" := EPumpMgt.GetText(R, 'tankName');
+            Daily.Insert();
+        end;
+        exit(Rows.Count());
+    end;
+
+    procedure CompanyBranchSales(CompanyId: Text; StartDate: Date; EndDate: Date): Integer
+    var
+        Daily: Record "E-Pump Daily Product Sale";
+        Rows: JsonArray;
+        Row: JsonToken;
+        R: JsonObject;
+    begin
+        // This endpoint takes the dates in the path, not after a '?'
+        // Answers [ { "branchId", "branchName", "state", "productName", "date", "price", "volumeSold", "amountSold" } ]
+        Rows := EPumpMgt.GetArray('/Company/CompanyBranchSales/' + CompanyId + '/' + Format(StartDate, 0, 9) + '/' + Format(EndDate, 0, 9));
+        ClearSource('Company Branch Sales');
+        foreach Row in Rows do begin
+            R := Row.AsObject();
+            NewDailyRow(Daily, 'Company Branch Sales');
+            Daily."Branch Id" := EPumpMgt.GetText(R, 'branchId');
+            Daily."Branch Name" := EPumpMgt.GetText(R, 'branchName');
+            Daily.State := EPumpMgt.GetText(R, 'state');
+            Daily."Product Name" := EPumpMgt.GetText(R, 'productName');
+            Daily.Date := EPumpMgt.GetDateTime(R, 'date');
+            Daily.Price := EPumpMgt.GetDecimal(R, 'price');
+            Daily."Volume Sold" := EPumpMgt.GetDecimal(R, 'volumeSold');
+            Daily."Amount Sold" := EPumpMgt.GetDecimal(R, 'amountSold');
+            Daily.Insert();
+        end;
+        exit(Rows.Count());
+    end;
+
+    procedure CompanySalesSummary(CompanyId: Text; StartDate: Date; EndDate: Date): Integer
+    var
+        Daily: Record "E-Pump Daily Product Sale";
+        Rows: JsonArray;
+        Row: JsonToken;
+        R: JsonObject;
+    begin
+        // Answers { "summary": [ { "productName", "volumeSold", "amountSold" } ], "totalAmountSold", "totalVolumeSold" }
+        Rows := EPumpMgt.GetArrayIn('/Company/BranchSales/Summary/' + CompanyId + EPumpMgt.DateRange(StartDate, EndDate), 'summary');
+        ClearSource('Company Summary');
+        foreach Row in Rows do begin
+            R := Row.AsObject();
+            NewDailyRow(Daily, 'Company Summary');
+            Daily."Product Name" := EPumpMgt.GetText(R, 'productName');
+            Daily.Date := CreateDateTime(EndDate, 0T);
+            Daily."Volume Sold" := EPumpMgt.GetDecimal(R, 'volumeSold');
+            Daily."Amount Sold" := EPumpMgt.GetDecimal(R, 'amountSold');
+            Daily.Insert();
+        end;
+        exit(Rows.Count());
+    end;
+
+    local procedure ClearSource(Source: Text)
+    var
+        Daily: Record "E-Pump Daily Product Sale";
+    begin
+        Daily.SetRange(Source, Source);
+        Daily.DeleteAll();
+    end;
+
+    local procedure NewDailyRow(var Daily: Record "E-Pump Daily Product Sale"; Source: Text)
+    begin
+        Daily.Init();
+        Daily."Entry No." := 0; // 0 = let BC pick the next number
+        Daily.Source := Source;
+    end;
+
+    // ================= Prices =================
+
+    procedure PriceChanges(CompanyId: Text; BranchId: Text; State: Text; StartDate: Date; EndDate: Date): Integer
+    var
+        Change: Record "E-Pump Price Change";
+        Rows: JsonArray;
+        Row: JsonToken;
+        R: JsonObject;
+        Path: Text;
+    begin
+        Path := '/Company/BranchPriceChange/' + CompanyId + EPumpMgt.DateRange(StartDate, EndDate);
+        if BranchId <> '' then
+            Path += '&branchId=' + BranchId;
+        if State <> '' then
+            Path += '&state=' + Encode(State);
+
+        // Answers [ { "id", "branchId", "branchName", "state", "product", "price", "oldPrice", "status", "changedBy", "date", "scheduleDate" } ]
+        Rows := EPumpMgt.GetArray(Path);
+        foreach Row in Rows do begin
+            R := Row.AsObject();
+            Change.Init();
+            Change."Change Id" := EPumpMgt.GetText(R, 'id');
+            Change."Branch Id" := EPumpMgt.GetText(R, 'branchId');
+            Change."Branch Name" := EPumpMgt.GetText(R, 'branchName');
+            Change.State := EPumpMgt.GetText(R, 'state');
+            Change.Product := EPumpMgt.GetText(R, 'product');
+            Change."Old Price" := EPumpMgt.GetDecimal(R, 'oldPrice');
+            Change."New Price" := EPumpMgt.GetDecimal(R, 'price');
+            Change.Status := EPumpMgt.GetText(R, 'status');
+            Change."Changed By" := EPumpMgt.GetText(R, 'changedBy');
+            Change.Date := EPumpMgt.GetDateTime(R, 'date');
+            Change."Schedule Date" := EPumpMgt.GetDateTime(R, 'scheduleDate');
+            if not Change.Insert() then
+                Change.Modify();
+        end;
+        exit(Rows.Count());
+    end;
+
+    procedure ProductPrices(CompanyId: Text; BranchId: Text; State: Text): Integer
+    var
+        Price: Record "E-Pump Product Price";
+        Rows: JsonArray;
+        Row: JsonToken;
+        PriceRow: JsonToken;
+        Prices: JsonToken;
+        R: JsonObject;
+        P: JsonObject;
+        Path: Text;
+    begin
+        Path := '/Company/BranchProductPrice/' + CompanyId + '?';
+        if BranchId <> '' then
+            Path += '&branchId=' + BranchId;
+        if State <> '' then
+            Path += '&state=' + Encode(State);
+
+        // Answers [ { "branchId", "branchName", "prices": [ { "productName", "price" } ] } ]
+        // We save one row per branch per product. Each fetch replaces the list.
+        Rows := EPumpMgt.GetArray(Path);
+        Price.DeleteAll();
+        foreach Row in Rows do begin
+            R := Row.AsObject();
+            if R.Get('prices', Prices) then
+                if Prices.IsArray() then
+                    foreach PriceRow in Prices.AsArray() do begin
+                        P := PriceRow.AsObject();
+                        Price.Init();
+                        Price."Entry No." := 0;
+                        Price."Branch Id" := EPumpMgt.GetText(R, 'branchId');
+                        Price."Branch Name" := EPumpMgt.GetText(R, 'branchName');
+                        Price."Product Name" := EPumpMgt.GetText(P, 'productName');
+                        Price.Price := EPumpMgt.GetDecimal(P, 'price');
+                        Price.Insert();
+                    end;
+        end;
+        exit(Price.Count());
     end;
 
     // ================= Transactions =================
@@ -566,14 +694,14 @@ codeunit 52103 "E-Pump Fetch"
     end;
 
     // These two send back just a number, e.g. 5
-    procedure DisconnectedPumpCount(CompanyId: Text) Result: Integer
+    procedure DisconnectedPumpCount(CompanyId: Text): Integer
     begin
-        Evaluate(Result, EPumpMgt.CallApi('/Company/DisconnectedPumpCount/' + CompanyId));
+        exit(EPumpMgt.GetNumber('/Company/DisconnectedPumpCount/' + CompanyId, 'offline'));
     end;
 
-    procedure OfflinePumpCount(CompanyId: Text) Result: Integer
+    procedure OfflinePumpCount(CompanyId: Text): Integer
     begin
-        Evaluate(Result, EPumpMgt.CallApi('/Company/OfflinePumpCount/' + CompanyId));
+        exit(EPumpMgt.GetNumber('/Company/OfflinePumpCount/' + CompanyId, 'faultyPumps'));
     end;
 
     // ================= End of day (4 small reports saved as Name / Amount lines) =================

@@ -15,27 +15,31 @@ page 52150 "E-Pump Fetch Options"
             field(CompanyIdField; CompanyIdValue)
             {
                 Caption = 'Company Id';
+                Visible = ShowCompany;
                 TableRelation = "E-Pump Company";
                 ToolTip = 'Pick a company. Run "Fetch My Companies" on the E-Pump Companies page first if the list is empty.';
             }
             field(BranchIdField; BranchIdValue)
             {
                 Caption = 'Branch Id';
+                Visible = ShowBranch;
                 TableRelation = "E-Pump Branch";
-                ToolTip = 'Pick a branch. Run "Fetch My Branches" on the E-Pump Branches page first if the list is empty.';
+                ToolTip = 'Pick a branch. Run "Fetch Company Branches" on the E-Pump Branches page first if the list is empty.';
             }
             field(StartDateField; StartDateValue)
             {
                 Caption = 'Start Date';
-                ToolTip = 'For one-day reports (end of day, company transactions, tanks filled) only this date is used.';
+                Visible = ShowStartDate;
             }
             field(EndDateField; EndDateValue)
             {
                 Caption = 'End Date';
+                Visible = ShowEndDate;
             }
             field(StateField; StateValue)
             {
                 Caption = 'State (optional)';
+                Visible = ShowState;
                 ToolTip = 'Only used by Company Branches, Price Changes and Product Prices. Leave blank for all states.';
             }
         }
@@ -53,6 +57,22 @@ page 52150 "E-Pump Fetch Options"
         StartDateValue: Date;
         EndDateValue: Date;
         StateValue: Text[250];
+        ShowCompany: Boolean;
+        ShowBranch: Boolean;
+        ShowStartDate: Boolean;
+        ShowEndDate: Boolean;
+        ShowState: Boolean;
+
+    // Call this before RunModal to show only the boxes the action needs.
+    // Example: Options.Show('Branch,Start Date,End Date');
+    procedure Show(FieldNames: Text)
+    begin
+        ShowCompany := FieldNames.Contains('Company');
+        ShowBranch := FieldNames.Contains('Branch');
+        ShowStartDate := FieldNames.Contains('Start Date');
+        ShowEndDate := FieldNames.Contains('End Date');
+        ShowState := FieldNames.Contains('State');
+    end;
 
     procedure CompanyId(): Text
     begin

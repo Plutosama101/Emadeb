@@ -48,6 +48,7 @@ page 52142 "E-Pump Dry Stock Supplies"
                     Options: Page "E-Pump Fetch Options";
                     Fetch: Codeunit "E-Pump Fetch";
                 begin
+                    Options.Show('Branch,Start Date,End Date');
                     if Options.RunModal() <> Action::OK then
                         exit;
                     Message('%1 rows fetched.', Fetch.DryStockSupplies(Options.BranchId(), Options.StartDate(), Options.EndDate()));

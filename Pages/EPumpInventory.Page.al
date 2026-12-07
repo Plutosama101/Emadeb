@@ -40,6 +40,7 @@ page 52136 "E-Pump Inventory"
                     Options: Page "E-Pump Fetch Options";
                     Fetch: Codeunit "E-Pump Fetch";
                 begin
+                    Options.Show('Branch');
                     if Options.RunModal() <> Action::OK then
                         exit;
                     Message('%1 rows fetched.', Fetch.Inventory(Options.BranchId()));

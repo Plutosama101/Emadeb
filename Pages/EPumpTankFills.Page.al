@@ -41,6 +41,7 @@ page 52134 "E-Pump Tank Fills"
                     Options: Page "E-Pump Fetch Options";
                     Fetch: Codeunit "E-Pump Fetch";
                 begin
+                    Options.Show('Branch,Start Date,End Date');
                     if Options.RunModal() <> Action::OK then
                         exit;
                     Message('%1 rows fetched.', Fetch.BranchTankFills(Options.BranchId(), Options.StartDate(), Options.EndDate()));
@@ -56,6 +57,7 @@ page 52134 "E-Pump Tank Fills"
                     Options: Page "E-Pump Fetch Options";
                     Fetch: Codeunit "E-Pump Fetch";
                 begin
+                    Options.Show('Branch,Start Date,End Date');
                     if Options.RunModal() <> Action::OK then
                         exit;
                     Message('%1 rows fetched.', Fetch.ProductDischarge(Options.BranchId(), Options.StartDate(), Options.EndDate()));
@@ -71,6 +73,7 @@ page 52134 "E-Pump Tank Fills"
                     Options: Page "E-Pump Fetch Options";
                     Fetch: Codeunit "E-Pump Fetch";
                 begin
+                    Options.Show('Company,Start Date,End Date');
                     if Options.RunModal() <> Action::OK then
                         exit;
                     Message('%1 rows fetched.', Fetch.CompanyTankFills(Options.CompanyId(), Options.StartDate(), Options.EndDate()));
@@ -86,6 +89,7 @@ page 52134 "E-Pump Tank Fills"
                     Options: Page "E-Pump Fetch Options";
                     Fetch: Codeunit "E-Pump Fetch";
                 begin
+                    Options.Show('Company,Start Date');
                     if Options.RunModal() <> Action::OK then
                         exit;
                     Message('%1 rows fetched.', Fetch.CompanyTanksFilled(Options.CompanyId(), Options.StartDate()));

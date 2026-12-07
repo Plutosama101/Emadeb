@@ -44,6 +44,7 @@ page 52139 "E-Pump Offline Pumps"
                     Options: Page "E-Pump Fetch Options";
                     Fetch: Codeunit "E-Pump Fetch";
                 begin
+                    Options.Show('Company');
                     if Options.RunModal() <> Action::OK then
                         exit;
                     Message('%1 rows fetched.', Fetch.DisconnectedPumps(Options.CompanyId()));
@@ -59,6 +60,7 @@ page 52139 "E-Pump Offline Pumps"
                     Options: Page "E-Pump Fetch Options";
                     Fetch: Codeunit "E-Pump Fetch";
                 begin
+                    Options.Show('Company');
                     if Options.RunModal() <> Action::OK then
                         exit;
                     Message('%1 rows fetched.', Fetch.OfflinePumps(Options.CompanyId()));
@@ -74,6 +76,7 @@ page 52139 "E-Pump Offline Pumps"
                     Options: Page "E-Pump Fetch Options";
                     Fetch: Codeunit "E-Pump Fetch";
                 begin
+                    Options.Show('Company');
                     if Options.RunModal() <> Action::OK then
                         exit;
                     Message('%1 disconnected pumps.', Fetch.DisconnectedPumpCount(Options.CompanyId()));
@@ -89,6 +92,7 @@ page 52139 "E-Pump Offline Pumps"
                     Options: Page "E-Pump Fetch Options";
                     Fetch: Codeunit "E-Pump Fetch";
                 begin
+                    Options.Show('Company');
                     if Options.RunModal() <> Action::OK then
                         exit;
                     Message('%1 offline pumps.', Fetch.OfflinePumpCount(Options.CompanyId()));

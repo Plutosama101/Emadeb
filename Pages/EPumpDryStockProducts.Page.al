@@ -44,6 +44,7 @@ page 52141 "E-Pump Dry Stock Products"
                     Options: Page "E-Pump Fetch Options";
                     Fetch: Codeunit "E-Pump Fetch";
                 begin
+                    Options.Show('Branch');
                     if Options.RunModal() <> Action::OK then
                         exit;
                     Message('%1 rows fetched.', Fetch.DryStockProducts(Options.BranchId()));

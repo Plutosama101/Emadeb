@@ -27,25 +27,30 @@ page 52145 "E-Pump Product Mappings"
         {
             action(AddFromPumps)
             {
-                Caption = 'Add Product Names from Pumps';
+                Caption = 'Add Product Names';
                 Image = Add;
-                ToolTip = 'Adds every product name found on the E-Pump Branch Pumps page, so you only have to choose the items.';
+                ToolTip = 'Adds every product name found on the Branch Pumps, Transactions and Pump Sales pages, so you only have to choose the items.';
 
                 trigger OnAction()
                 var
                     Pump: Record "E-Pump Branch Pump";
-                    Mapping: Record "E-Pump Product Mapping";
+                    Trans: Record "E-Pump Transaction";
+                    Sale: Record "E-Pump Pump Sale";
                     Added: Integer;
                 begin
+                    // Pumps may be empty: /Branch/Pumps is not allowed for every E-Pump account
                     if Pump.FindSet() then
                         repeat
-                            if (Pump."Product Name" <> '') and not Mapping.Get(Pump."Product Name") then begin
-                                Mapping.Init();
-                                Mapping."Product Name" := Pump."Product Name";
-                                Mapping.Insert();
-                                Added += 1;
-                            end;
+                            Added += AddName(Pump."Product Name");
                         until Pump.Next() = 0;
+                    if Trans.FindSet() then
+                        repeat
+                            Added += AddName(Trans."Product Name");
+                        until Trans.Next() = 0;
+                    if Sale.FindSet() then
+                        repeat
+                            Added += AddName(Sale."Product Name");
+                        until Sale.Next() = 0;
                     Message('%1 product name(s) added.', Added);
                 end;
             }
@@ -74,4 +79,17 @@ page 52145 "E-Pump Product Mappings"
             }
         }
     }
+
+    // Adds the product name if it is not there yet. Gives back 1 when added, 0 when not.
+    local procedure AddName(ProductName: Text): Integer
+    var
+        Mapping: Record "E-Pump Product Mapping";
+    begin
+        if (ProductName = '') or Mapping.Get(ProductName) then
+            exit(0);
+        Mapping.Init();
+        Mapping."Product Name" := CopyStr(ProductName, 1, MaxStrLen(Mapping."Product Name"));
+        Mapping.Insert();
+        exit(1);
+    end;
 }
